@@ -182,6 +182,13 @@ class NoteAudio(private val a: MainActivity) {
                 outcome = workAi(id, f, from, ai)
                 // Pause detector may have cut the speech out: retry once with the whole clip.
                 if (outcome == "done" && !heard) outcome = workAi(id, f, 0, ai, true)
+                // The AI key was refused (no credit, bad key) or failed: try the phone recogniser, keep the AI error if it hears nothing.
+                if ((outcome.startsWith("key:") || outcome.startsWith("fail:")) && Build.VERSION.SDK_INT >= 33) {
+                    val ai0 = outcome
+                    emitted = 0; heard = false
+                    val g = workGoogle(id, f, 0, lang)
+                    outcome = if (g == "done" && heard) "done" else ai0
+                }
                 // Blank transcript: the pause detector used to skip the file. Try the phone recogniser before giving up.
                 if (outcome == "done" && !heard && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, 0, lang)
             } else if (Build.VERSION.SDK_INT >= 33) {
@@ -228,7 +235,7 @@ class NoteAudio(private val a: MainActivity) {
             } catch (e: AiException) {
                 return when {
                     e.code == 0 || e.code == 429 || e.code >= 500 -> "network"
-                    e.code == 401 || e.code == 403 -> "key:" + (e.message ?: "The API key was rejected")
+                    e.code == 401 || e.code == 402 || e.code == 403 -> "key:" + (e.message ?: "The API key was rejected")
                     else -> "fail:" + (e.message ?: "Could not convert")
                 }
             } catch (_: Throwable) { return "fail:Could not convert" }

@@ -115,7 +115,7 @@
     f: () => 'Could not convert. Tap to retry', u: () => 'Add a Gemini, OpenAI or Groq key in Settings to convert this'
   };
   const clipLine = c => {
-    if ((c.s === 'e' || c.s === 'f') && c.why) return c.why;
+    if ((c.s === 'e' || c.s === 'f' || (c.s === 'q' && c.k > 0)) && c.why) return c.why;
     return STAT[c.s] ? STAT[c.s]() : '';
   };
   const refreshClips = () => { if (cur && $('#nclips')) renderClips(cur); };
