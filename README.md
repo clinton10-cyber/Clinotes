@@ -8,6 +8,7 @@ An Android app (WebView shell, Kotlin) for turning rough recordings into notes.
 
 - **Record or type.** The microphone in a note records a voice clip with no network. Clips are saved on the phone and can be played back.
 - **Voice to text when online.** Each clip is converted to text with your API key (Gemini, OpenAI, Groq, OpenRouter or a custom Whisper-style server) and added to the note. If the connection drops it carries on later. With no usable key it falls back to Google's recogniser on Android 13 or newer.
+- **Languages.** Nigerian English and Nigerian Pidgin only, or a mix. Voice clips are typed as spoken (Pidgin stays Pidgin), and Make sense keeps each part in its own language.
 - **Make sense (AI).** Pick a mode and tap *Make sense*:
   - **Note** tidies a rough recording into clear notes.
   - **Speaker** keeps only what the speakers said and drops crowd and background talk.
