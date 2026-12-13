@@ -18,7 +18,7 @@
     back: '<path d="M15 5l-7 7 7 7"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.8.6-1.5 1-1.5 2M12 17h.01"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-    play: '<path d="M8 5l11 7-11 7z"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>', play: '<path d="M8 5l11 7-11 7z"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7"/>', share: '<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>', undo: '<path d="M9 14l-5-5 5-5M4 9h10a6 6 0 010 12h-3"/>'
   };
   const svg = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>';
@@ -111,7 +111,7 @@
     refreshClips(); pump();
   }
   const STAT = {
-    q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to the note', e: () => 'No text found',
+    q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to the note', e: () => 'No text found. Tap Retry',
     f: () => 'Could not convert. Tap to retry', u: () => 'Add a Gemini, OpenAI or Groq key in Settings to convert this'
   };
   const clipLine = c => {
@@ -121,11 +121,13 @@
   const refreshClips = () => { if (cur && $('#nclips')) renderClips(cur); };
   function renderClips(n) {
     const el = $('#nclips'); if (!el) return; const cs = n.a || [];
-    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(clipLine(c))}</small></div><button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
+    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(clipLine(c))}</small></div>${c.s === 'w' || c.s === 'd' ? '' : '<button class="ibtn rt" aria-label="Retry">' + svg('refresh') + '</button>'}<button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
     $$('.clip', el).forEach(r => {
       const c = cs.find(x => x.id === r.dataset.c); if (!c) return;
       $('.pl', r).onclick = () => { const on = NA.play(c.id); clearInterval(npiv); if (on) npiv = setInterval(() => { if (NA.playing() !== c.id) { clearInterval(npiv); renderClips(n); } }, 500); renderClips(n); };
-      $('.t', r).onclick = () => { if (c.s === 'f') { c.s = 'q'; c.k = 0; c.r = 0; saveN(); renderClips(n); pump(); } };
+      const retry = () => { if (c.s === 'w') return; c.s = NA.can() ? 'q' : 'u'; c.k = 0; c.r = 0; c.p = 0; c.x = ''; c.why = ''; saveN(); renderClips(n); pump(); };
+      const rt = $('.rt', r); if (rt) rt.onclick = retry;
+      $('.t', r).onclick = () => { if (c.s === 'f' || c.s === 'e') retry(); };
       $('.dl', r).onclick = () => {
         if (r.dataset.x) { NA.del(c.id); n.a = cs.filter(x => x !== c); saveN(); renderClips(n); toast('Clip deleted'); }
         else { r.dataset.x = 1; $('.dl', r).textContent = 'Sure?'; setTimeout(() => { if (r.isConnected) renderClips(n); }, 2500); }

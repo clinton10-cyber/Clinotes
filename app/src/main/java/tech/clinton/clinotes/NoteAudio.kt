@@ -177,6 +177,8 @@ class NoteAudio(private val a: MainActivity) {
             val ai = aiProfile()
             if (ai != null) {
                 outcome = workAi(id, f, from, ai)
+                // Pause detector may have cut the speech out: retry once with the whole clip.
+                if (outcome == "done" && !heard) outcome = workAi(id, f, 0, ai, true)
                 // Blank transcript: the pause detector used to skip the file. Try the phone recogniser before giving up.
                 if (outcome == "done" && !heard && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, 0, lang)
             } else if (Build.VERSION.SDK_INT >= 33) {
@@ -190,13 +192,19 @@ class NoteAudio(private val a: MainActivity) {
     }
 
     /** Spoken pieces, joined up to 90 s. If none were found, the whole clip is sent so a quiet recording is not dropped. */
-    private fun pieces(f: File): List<LongArray> {
-        val planned = plan(f)
-        val src = if (planned.isNotEmpty()) planned else {
-            val n = f.length() - HDR
-            if (n < FRAME) return emptyList()
-            listOf(longArrayOf(0L, minOf(n, 90L * 32000)))
+    private fun pieces(f: File, whole: Boolean = false): List<LongArray> {
+        val n = f.length() - HDR
+        if (n < FRAME) return emptyList()
+        val planned = if (whole) emptyList() else plan(f)
+        if (planned.isEmpty()) {
+            // No pauses found (or whole-clip retry): send the entire clip, not just the first 90 s.
+            val out = ArrayList<LongArray>()
+            var a = 0L
+            val step = 90L * 32000
+            while (a < n) { val b = minOf(n, a + step); if (b - a >= FRAME) out.add(longArrayOf(a, b)); a = b }
+            return out
         }
+        val src = planned
         val groups = ArrayList<LongArray>()
         for (s in src) {
             val last = groups.lastOrNull()
@@ -206,8 +214,8 @@ class NoteAudio(private val a: MainActivity) {
     }
 
     /** Sends the clip to the saved AI key in pieces of up to 90 s each. */
-    private fun workAi(id: String, f: File, from: Int, p: AiProfile): String {
-        val groups = pieces(f)
+    private fun workAi(id: String, f: File, from: Int, p: AiProfile, whole: Boolean = false): String {
+        val groups = pieces(f, whole)
         if (groups.isEmpty()) return "done"
         var i = from.coerceAtLeast(0)
         if (i >= groups.size) i = 0
@@ -238,6 +246,15 @@ class NoteAudio(private val a: MainActivity) {
         val out = ByteArray(HDR + n)
         System.arraycopy(h.array(), 0, out, 0, HDR)
         RandomAccessFile(f, "r").use { r -> r.seek(HDR + from); r.readFully(out, HDR, n) }
+        // Quiet recordings: lift the level so the model can hear them (peak to about 80%, up to x16).
+        val sb = ByteBuffer.wrap(out, HDR, n).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val cnt = n / 2
+        var peak = 0
+        for (k in 0 until cnt) { val v = Math.abs(sb.get(k).toInt()); if (v > peak) peak = v }
+        if (peak in 1..9000) {
+            val g = minOf(16f, 26000f / peak)
+            for (k in 0 until cnt) sb.put(k, (sb.get(k) * g).toInt().coerceIn(-32768, 32767).toShort())
+        }
         return out
     }
 
@@ -282,7 +299,7 @@ class NoteAudio(private val a: MainActivity) {
             }
         }
         val p90 = rms.sortedArray()[(n * 0.9).toInt().coerceAtMost(n - 1)]
-        val thr = maxOf(250f, p90 * 0.12f)
+        val thr = maxOf(60f, p90 * 0.12f)
         val out = ArrayList<LongArray>()
         var start = -1; var lastSpeech = -1; var speechFrames = 0
         for (i in 0 until n) {
