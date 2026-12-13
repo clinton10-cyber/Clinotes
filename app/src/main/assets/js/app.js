@@ -120,11 +120,11 @@
   const refreshClips = () => { if (cur && $('#nclips')) renderClips(cur); };
   function renderClips(n) {
     const el = $('#nclips'); if (!el) return; const cs = n.a || [];
-    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(clipLine(c))}</small></div>${c.s === 'w' || c.s === 'd' ? '' : '<button class="ibtn rt" aria-label="Retry">' + svg('refresh') + '</button>'}<button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
+    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(clipLine(c))}</small></div>${c.s === 'w' ? '' : '<button class="ibtn rt" aria-label="Retry">' + svg('refresh') + '</button>'}<button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
     $$('.clip', el).forEach(r => {
       const c = cs.find(x => x.id === r.dataset.c); if (!c) return;
       $('.pl', r).onclick = () => { const on = NA.play(c.id); clearInterval(npiv); if (on) npiv = setInterval(() => { if (NA.playing() !== c.id) { clearInterval(npiv); renderClips(n); } }, 500); renderClips(n); };
-      const retry = () => { if (c.s === 'w') return; c.s = NA.can() ? 'q' : 'u'; c.k = 0; c.r = 0; c.p = 0; c.x = ''; c.why = ''; saveN(); renderClips(n); pump(); };
+      const retry = () => { if (c.s === 'w') return; if (c.s === 'd') toast('Converting again. The new text will be added to the note'); c.s = NA.can() ? 'q' : 'u'; c.k = 0; c.r = 0; c.p = 0; c.x = ''; c.why = ''; saveN(); renderClips(n); pump(); };
       const rt = $('.rt', r); if (rt) rt.onclick = retry;
       $('.t', r).onclick = () => { if (c.s === 'f' || c.s === 'e') retry(); };
       $('.dl', r).onclick = () => {
