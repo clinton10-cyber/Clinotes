@@ -72,7 +72,7 @@
     start: id => NAu ? NAu.start(id) : (mockN.t = Date.now(), true),
     stop: () => NAu ? NAu.stop() : Math.max(1000, Date.now() - mockN.t),
     play: id => NAu ? NAu.play(id) : false, playing: () => NAu ? NAu.playing() : '', stopPlay: () => { if (NAu) NAu.stopPlayback(); },
-    del: id => { if (NAu) NAu.remove(id); }, busy: () => NAu ? NAu.busy() : mockN.busy,
+    del: id => { if (NAu) NAu.remove(id); }, keep: on => { try { if (NAu) NAu.keepAlive(!!on); } catch (e) {} }, busy: () => NAu ? NAu.busy() : mockN.busy,
     run: (id, from) => {
       if (NAu) return NAu.transcribe(id, '', from | 0);
       mockN.busy = true; setTimeout(() => { mockN.busy = false; tx(id, 'part', JSON.stringify({ i: 0, t: 'preview text from a voice clip' })); tx(id, 'done', ''); }, 1500); return true;
@@ -142,7 +142,13 @@
     else { const v = n.t; n.t = v + (v && !/\s$/.test(v) ? '\n' : '') + f; n.u = Date.now(); saveN(); }
   }
   const allClips = () => { const o = []; notes.forEach(n => (n.a || []).forEach(c => o.push({ n, c }))); return o; };
+  let keepOn = false;
+  function syncKeep() {
+    const on = allClips().some(x => x.c.s === 'w' || (x.c.s === 'q' && x.c.k < 3));
+    if (on !== keepOn) { keepOn = on; NA.keep(on); }
+  }
   function pump() {
+    syncKeep();
     if (txCur || !online() || NA.busy()) return;
     const k = allClips().find(x => (x.c.s === 'q' || (x.c.s === 'u' && NA.can())) && !(x.c.r > Date.now())); if (!k) return;
     k.c.s = 'w'; txCur = k.c.id; saveN(); refreshClips();
@@ -172,6 +178,7 @@
     pump();
   }
   window.__tx = tx;
+  const _tx0 = tx; window.__tx = (a, b, c) => { _tx0(a, b, c); syncKeep(); };
   setInterval(pump, 15000); setTimeout(pump, 3000);
   window.addEventListener('online', pump);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pump(); });

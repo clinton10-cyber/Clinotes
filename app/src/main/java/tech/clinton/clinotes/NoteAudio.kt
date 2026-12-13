@@ -151,6 +151,9 @@ class NoteAudio(private val a: MainActivity) {
     }
     @JavascriptInterface fun busy(): Boolean = txBusy
 
+    /** The web UI calls this with true while clips are waiting or converting, so the work carries on in the background. */
+    @JavascriptInterface fun keepAlive(on: Boolean) { KeepAlive.set(a, on) }
+
     /** Converts the clip to text, starting at piece [from] (so work done before a dropped connection is kept). */
     @JavascriptInterface fun transcribe(id: String, lang: String, from: Int): Boolean {
         if (txBusy) return false
