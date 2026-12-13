@@ -144,7 +144,7 @@ class NoteAudio(private val a: MainActivity) {
             val arr = JSONArray(prefs.getString("ai_profiles", "[]") ?: "[]")
             (0 until arr.length()).map { AiProfile.fromStore(arr.getJSONObject(it)) }
         } catch (_: Throwable) { emptyList() }
-        val ok = list.filter { it.enabled && it.usable() && AiClient.supportsAudio(it) }
+        val ok = list.filter { it.enabled && it.usable() && it.provider != "openrouter" && AiClient.supportsAudio(it) }
         if (ok.isEmpty()) return null
         val act = prefs.getString("ai_active", "") ?: ""
         return ok.firstOrNull { it.id == act } ?: ok.first()
@@ -178,21 +178,15 @@ class NoteAudio(private val a: MainActivity) {
         try {
             val f = file(id)
             val ai = aiProfile()
-            if (ai != null) {
-                outcome = workAi(id, f, from, ai)
-                // Pause detector may have cut the speech out: retry once with the whole clip.
-                if (outcome == "done" && !heard) outcome = workAi(id, f, 0, ai, true)
-                // The AI key was refused (no credit, bad key) or failed: try the phone recogniser, keep the AI error if it hears nothing.
-                if ((outcome.startsWith("key:") || outcome.startsWith("fail:")) && Build.VERSION.SDK_INT >= 33) {
-                    val ai0 = outcome
-                    emitted = 0; heard = false
-                    val g = workGoogle(id, f, 0, lang)
-                    outcome = if (g == "done" && heard) "done" else ai0
-                }
-                // Blank transcript: the pause detector used to skip the file. Try the phone recogniser before giving up.
-                if (outcome == "done" && !heard && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, 0, lang)
-            } else if (Build.VERSION.SDK_INT >= 33) {
+            val phone = Build.VERSION.SDK_INT >= 33
+            if (phone) {
+                // Free path first: the phone's own Google recogniser.
                 outcome = workGoogle(id, f, from, lang)
+                if (outcome == "done" && !heard && ai != null) { emitted = 0; outcome = workAi(id, f, 0, ai, true) }
+                else if (outcome != "done" && outcome != "network" && !heard && ai != null) { emitted = 0; heard = false; outcome = workAi(id, f, 0, ai) }
+            } else if (ai != null) {
+                outcome = workAi(id, f, from, ai)
+                if (outcome == "done" && !heard) outcome = workAi(id, f, 0, ai, true)
             } else {
                 outcome = "unsupported"
             }
