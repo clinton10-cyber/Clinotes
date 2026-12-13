@@ -111,13 +111,17 @@
     refreshClips(); pump();
   }
   const STAT = {
-    q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to the note', e: () => 'No speech found',
+    q: () => online() ? 'Converting soon' : 'Waiting for network', w: () => 'Converting to text', d: () => 'Added to the note', e: () => 'No text found',
     f: () => 'Could not convert. Tap to retry', u: () => 'Add a Gemini, OpenAI or Groq key in Settings to convert this'
+  };
+  const clipLine = c => {
+    if ((c.s === 'e' || c.s === 'f') && c.why) return c.why;
+    return STAT[c.s] ? STAT[c.s]() : '';
   };
   const refreshClips = () => { if (cur && $('#nclips')) renderClips(cur); };
   function renderClips(n) {
     const el = $('#nclips'); if (!el) return; const cs = n.a || [];
-    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(STAT[c.s] ? STAT[c.s]() : '')}</small></div><button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
+    el.innerHTML = cs.map(c => `<div class="clip" data-c="${esc(c.id)}"><button class="ibtn pl" aria-label="Play">${svg(NA.playing() === c.id ? 'stop' : 'play')}</button><div class="t"><b>Voice clip</b><small>${dur(c.d)} · ${esc(clipLine(c))}</small></div><button class="ibtn dl" aria-label="Delete clip">${svg('trash')}</button></div>`).join('');
     $$('.clip', el).forEach(r => {
       const c = cs.find(x => x.id === r.dataset.c); if (!c) return;
       $('.pl', r).onclick = () => { const on = NA.play(c.id); clearInterval(npiv); if (on) npiv = setInterval(() => { if (NA.playing() !== c.id) { clearInterval(npiv); renderClips(n); } }, 500); renderClips(n); };
@@ -151,10 +155,16 @@
     if (txCur === id) txCur = null;
     if (k) {
       const c = k.c;
-      if (type === 'done') { const t = (c.x || '').trim(); c.x = ''; c.s = t ? 'd' : 'e'; if (t) { appendText(k.n, t); toast('Voice clip added to the note'); } }
-      else if (text === 'network') { c.s = 'q'; c.r = Date.now() + 20000; }
-      else if (text === 'unsupported') c.s = 'u';
-      else { c.k = (c.k | 0) + 1; if (c.k >= 3) c.s = 'f'; else { c.s = 'q'; c.r = Date.now() + 30000; } }
+      if (type === 'done') {
+        const t = (c.x || '').trim(); c.x = '';
+        if (t) { c.s = 'd'; c.why = ''; appendText(k.n, t); toast('Voice clip added to the note'); }
+        else { c.s = 'e'; c.why = 'No text found. The API answered, but it returned no words. Speak closer or raise Microphone range in Settings, then tap the clip to retry. Use Check API if the key cannot read audio.'; }
+      }
+      else if (text === 'network') { c.s = 'q'; c.r = Date.now() + 20000; c.why = 'Waiting for the network'; }
+      else if (text === 'unsupported') { c.s = 'u'; c.why = ''; }
+      else if (text.indexOf('key:') === 0) { c.s = 'f'; c.why = text.slice(4); }
+      else if (text.indexOf('fail:') === 0) { c.why = text.slice(5); c.k = (c.k | 0) + 1; if (c.k >= 3) c.s = 'f'; else { c.s = 'q'; c.r = Date.now() + 30000; } }
+      else { c.why = text || 'Could not convert'; c.k = (c.k | 0) + 1; if (c.k >= 3) c.s = 'f'; else { c.s = 'q'; c.r = Date.now() + 30000; } }
       saveN(); refreshClips();
     }
     pump();
@@ -292,6 +302,8 @@
       <div class="scroll">
         <div class="sec"><h3>AI keys</h3>
           <p style="margin:0 0 12px;color:var(--ink2);font-size:.88rem">Add a key from any provider below. Voice clips are converted by a key that can read audio (Gemini, OpenAI, Groq). Make sense uses the key marked active. Keys stay on this phone.</p>
+          <div class="row"><button class="btn fill" id="acheck">Check API</button></div>
+          <div class="status" id="acheckm"></div>
           ${PROVIDERS.map(p => {
             const s = saved(p.id);
             return `<div class="card prov" data-p="${p.id}"><div class="top"><h4>${p.name}</h4><span>${s ? (s.active ? '<span class="tag ok">Active</span>' : '<span class="tag">Saved</span>') : ''}</span></div>
@@ -299,7 +311,7 @@
               ${p.id === 'custom' ? `<input class="fld" data-f="base" placeholder="Server address, for example http://192.168.1.5:8080/v1" value="${esc(s ? s.baseUrl : '')}" autocapitalize="off" autocomplete="off">` : ''}
               <input class="fld" data-f="key" type="password" placeholder="${s ? 'Key saved: ' + esc(s.masked) + '. Paste a new one to replace it' : 'Paste your API key'}" autocapitalize="off" autocomplete="off">
               <input class="fld" data-f="model" placeholder="Model (default: ${esc(p.model || 'enter a model name')})" value="${esc(s ? s.model : '')}" autocapitalize="off" autocomplete="off">
-              <div class="row"><button class="btn small fill" data-a="save">Save</button>${s ? '<button class="btn small" data-a="test">Test</button>' : ''}${s && !s.active ? '<button class="btn small" data-a="use">Use for Make sense</button>' : ''}${p.link ? '<button class="btn small" data-a="get">Get a key</button>' : ''}${s ? '<button class="btn small red" data-a="rm">Remove</button>' : ''}</div>
+              <div class="row"><button class="btn small fill" data-a="save">Save</button>${s ? '<button class="btn small" data-a="test">Check API</button>' : ''}${s && !s.active ? '<button class="btn small" data-a="use">Use for Make sense</button>' : ''}${p.link ? '<button class="btn small" data-a="get">Get a key</button>' : ''}${s ? '<button class="btn small red" data-a="rm">Remove</button>' : ''}</div>
               <div class="status"></div></div>`;
           }).join('')}
         </div>
@@ -311,6 +323,16 @@
       </div>`;
     $('#sback').onclick = () => go(prevView === 'edit' ? 'list' : prevView);
     $('#shelp').onclick = () => { helpFrom = 'settings'; go('help'); };
+    const acheck = $('#acheck'), acheckm = $('#acheckm');
+    if (acheck) acheck.onclick = async () => {
+      const p = profiles.find(x => x.active) || profiles[0];
+      if (!p) { acheckm.textContent = 'Add a key first, then check it.'; acheckm.className = 'status bad'; return; }
+      acheck.disabled = true; acheckm.textContent = 'Checking ' + p.name + '… text, then voice.'; acheckm.className = 'status';
+      const r = await testAI(p.provider || p.id);
+      acheck.disabled = false;
+      if (r.ok) { acheckm.textContent = r.note || 'The API answered.'; acheckm.className = 'status good'; }
+      else { acheckm.textContent = r.error || 'The check failed'; acheckm.className = 'status bad'; }
+    };
     $('#vr').onchange = e => N.setPref('vrange', e.target.value);
     $$('.prov').forEach(card => {
       const id = card.dataset.p, p = PROVIDERS.find(x => x.id === id), st = $('.status', card), f = n => $('[data-f="' + n + '"]', card);
@@ -324,7 +346,7 @@
           toast(p.name + ' key saved'); settings(); pump();
         } else if (a === 'use') { const r = j(N.aiActive(id)); if (r.ok) { toast(p.name + ' is now active'); settings(); } else say(r.error, 'bad'); }
         else if (a === 'rm') { if (!b.dataset.x) { b.dataset.x = 1; b.textContent = 'Tap again to remove'; return; } N.aiRemove(id); toast('Key removed'); settings(); }
-        else if (a === 'test') { b.disabled = true; say('Testing…'); const r = await testAI(id); b.disabled = false; r.ok ? say('Works. The key and model answered.', 'good') : say(r.error || 'The test failed', 'bad'); }
+        else if (a === 'test') { b.disabled = true; say('Checking text, then voice…'); const r = await testAI(id); b.disabled = false; r.ok ? say(r.note || 'The API answered.', 'good') : say(r.error || 'The check failed', 'bad'); }
       });
     });
   }
@@ -335,7 +357,7 @@
       <div class="scroll help">
         <div class="sec"><h3>Set up</h3><ol>
           <li>Open Settings and pick a provider. Tap Get a key, sign in on the provider's page and create an API key.</li>
-          <li>Paste the key into Clinotes and tap Save. Use Test to check it works.</li>
+          <li>Paste the key into Clinotes and tap Save. Tap Check API. It asks for a short text reply, then, for Gemini, OpenAI and Groq, sends a tiny clip to the voice endpoint and shows the real error if that model cannot read audio.</li>
           <li>For voice clips, use a key from Gemini, OpenAI or Groq. Anthropic keys can tidy notes but cannot read audio.</li></ol></div>
         <div class="sec"><h3>Write or record</h3><ol>
           <li>Tap New note to type, or Record to talk. In a note, the microphone button starts and stops a voice clip.</li>

@@ -7,7 +7,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
-import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** One saved AI key. Lives only in Kotlin SharedPreferences; the web UI never sees `key`. */
 class AiProfile(
@@ -95,6 +96,51 @@ class AiException(val code: Int, message: String) : Exception(message) {
 
 /** One adapter per request format. Only HttpURLConnection + org.json. */
 object AiClient {
+
+    /** Text request, then a short voice request when this provider can read audio. */
+    fun check(p: AiProfile): JSONObject {
+        val out = JSONObject()
+        try {
+            call(p, "Reply with the single word OK.", "Say OK.", 30, 25000)
+            out.put("chat", true)
+        } catch (e: AiException) {
+            return out.put("ok", false).put("error", "Text check failed. " + (e.message ?: "Request failed"))
+        } catch (_: Throwable) {
+            return out.put("ok", false).put("error", "Text check failed. Request failed")
+        }
+        if (!supportsAudio(p)) {
+            return out.put("ok", true).put("audio", false)
+                .put("note", "Text API works. This provider cannot turn a voice clip into text. Use Gemini, OpenAI or Groq for recordings.")
+        }
+        return try {
+            val heard = transcribe(p, toneWav(), 45000)
+            out.put("ok", true).put("audio", true).put("note",
+                if (heard.isBlank()) "Text API works, and the voice endpoint answered. A clip that still says no text found was too quiet, or the model heard no words."
+                else "Text API works, and the voice endpoint answered.")
+        } catch (e: AiException) {
+            out.put("ok", false).put("audio", false)
+                .put("error", "Text API works, but voice conversion failed. " + (e.message ?: "This model may not accept audio.") + " That is why a clip can say no text found.")
+        } catch (_: Throwable) {
+            out.put("ok", false).put("audio", false).put("error", "Text API works, but the voice check failed.")
+        }
+    }
+
+    /** Half a second of tone, 16 kHz mono WAV, only used to see if the voice endpoint accepts audio. */
+    private fun toneWav(): ByteArray {
+        val rate = 16000
+        val n = rate / 2
+        val pcm = ByteArray(n * 2)
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) {
+            val s = (kotlin.math.sin(2 * Math.PI * 440.0 * i / rate) * 6000).toInt().toShort()
+            samples.putShort(s)
+        }
+        val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()); h.putInt(36 + pcm.size); h.put("WAVE".toByteArray())
+        h.put("fmt ".toByteArray()); h.putInt(16); h.putShort(1); h.putShort(1); h.putInt(rate); h.putInt(rate * 2); h.putShort(2); h.putShort(16)
+        h.put("data".toByteArray()); h.putInt(pcm.size)
+        return h.array() + pcm
+    }
 
     fun call(p: AiProfile, system: String, prompt: String, maxTokens: Int, readMs: Int): String =
         when (p.provider) {

@@ -197,10 +197,21 @@ class Bridge(private val a: MainActivity) {
         run(id, list.firstOrNull { it.id == act }, system, prompt, maxTokens.coerceIn(100, 6000))
     }
 
-    /** Sends a tiny request with one provider's saved key so the person knows it works. */
+    /** Checks the saved key: a text reply, and a voice request when the provider can read audio. */
     @JavascriptInterface
     fun aiTest(id: String, provider: String) {
         val p = load().firstOrNull { it.id == provider && it.usable() }
-        run(id, p, "Reply with the single word OK.", "Say OK.", 30)
+        Thread {
+            val res = if (p == null) {
+                JSONObject().put("ok", false).put("error", "Save a key for that provider first")
+            } else {
+                try { AiClient.check(p) } catch (e: AiException) {
+                    JSONObject().put("ok", false).put("error", e.message ?: "The check failed")
+                } catch (_: Throwable) {
+                    JSONObject().put("ok", false).put("error", "The check failed")
+                }
+            }
+            a.js("window.__ai(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
+        }.start()
     }
 }

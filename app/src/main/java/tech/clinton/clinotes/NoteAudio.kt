@@ -166,45 +166,62 @@ class NoteAudio(private val a: MainActivity) {
     }
 
     @Volatile private var emitted = 0
+    @Volatile private var heard = false
 
     private fun work(id: String, from: Int, lang: String) {
         var outcome: String
         emitted = 0
+        heard = false
         try {
             val f = file(id)
             val ai = aiProfile()
             if (ai != null) {
                 outcome = workAi(id, f, from, ai)
-                // nothing sent yet and the key failed (not a network problem): try Google's recogniser instead
-                if (outcome != "done" && outcome != "network" && emitted == 0 && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, from, lang)
+                // Blank transcript: the pause detector used to skip the file. Try the phone recogniser before giving up.
+                if (outcome == "done" && !heard && Build.VERSION.SDK_INT >= 33) outcome = workGoogle(id, f, 0, lang)
             } else if (Build.VERSION.SDK_INT >= 33) {
                 outcome = workGoogle(id, f, from, lang)
             } else {
                 outcome = "unsupported"
             }
-        } catch (_: Throwable) { outcome = "fail" }
+        } catch (_: Throwable) { outcome = "fail:Could not convert this clip" }
         txBusy = false
-        if (outcome == "done") emit(id, "done", "") else emit(id, "error", outcome)
+        if (outcome == "done") emit(id, "done", if (heard) "" else "empty") else emit(id, "error", outcome)
+    }
+
+    /** Spoken pieces, joined up to 90 s. If none were found, the whole clip is sent so a quiet recording is not dropped. */
+    private fun pieces(f: File): List<LongArray> {
+        val planned = plan(f)
+        val src = if (planned.isNotEmpty()) planned else {
+            val n = f.length() - HDR
+            if (n < FRAME) return emptyList()
+            listOf(longArrayOf(0L, minOf(n, 90L * 32000)))
+        }
+        val groups = ArrayList<LongArray>()
+        for (s in src) {
+            val last = groups.lastOrNull()
+            if (last != null && s[1] - last[0] <= 90L * 32000) last[1] = s[1] else groups.add(longArrayOf(s[0], s[1]))
+        }
+        return groups
     }
 
     /** Sends the clip to the saved AI key in pieces of up to 90 s each. */
     private fun workAi(id: String, f: File, from: Int, p: AiProfile): String {
-        val groups = ArrayList<LongArray>()
-        for (s in plan(f)) {
-            val last = groups.lastOrNull()
-            if (last != null && s[1] - last[0] <= 90L * 32000) last[1] = s[1] else groups.add(longArrayOf(s[0], s[1]))
-        }
-        var i = from
+        val groups = pieces(f)
+        if (groups.isEmpty()) return "done"
+        var i = from.coerceAtLeast(0)
+        if (i >= groups.size) i = 0
         while (i < groups.size) {
             val text = try {
                 AiClient.transcribe(p, wavOf(f, groups[i][0], groups[i][1]), 120000)
             } catch (e: AiException) {
                 return when {
                     e.code == 0 || e.code == 429 || e.code >= 500 -> "network"
-                    e.code == 401 || e.code == 403 -> "key"
-                    else -> "fail"
+                    e.code == 401 || e.code == 403 -> "key:" + (e.message ?: "The API key was rejected")
+                    else -> "fail:" + (e.message ?: "Could not convert")
                 }
-            } catch (_: Throwable) { return "fail" }
+            } catch (_: Throwable) { return "fail:Could not convert" }
+            if (text.isNotBlank()) heard = true
             emit(id, "part", JSONObject().put("i", i).put("t", text).toString())
             emitted++
             i++
@@ -226,8 +243,10 @@ class NoteAudio(private val a: MainActivity) {
 
     /** Google's recogniser, one spoken piece at a time (Android 13+). */
     private fun workGoogle(id: String, f: File, from: Int, lang: String): String {
-        val segs = plan(f)
-        var i = from
+        val segs = pieces(f)
+        if (segs.isEmpty()) return "done"
+        var i = from.coerceAtLeast(0)
+        if (i >= segs.size) i = 0
         while (i < segs.size) {
             var res = Res()
             var tries = 0
@@ -236,7 +255,8 @@ class NoteAudio(private val a: MainActivity) {
                 if ((res.err == "busy" || res.err == "fail") && tries < 2) { tries++; Thread.sleep(1500); continue }
                 break
             }
-            if (res.err.isNotEmpty()) return res.err
+            if (res.err.isNotEmpty()) return if (res.err == "fail") "fail:The phone speech service failed" else res.err
+            if (res.text.isNotBlank()) heard = true
             emit(id, "part", JSONObject().put("i", i).put("t", res.text).toString())
             emitted++
             i++
@@ -317,8 +337,8 @@ class NoteAudio(private val a: MainActivity) {
                             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> ""
                             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> "network"
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "busy"
-                            12, 13 -> "lang"
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "perm"
+                            12, 13 -> "fail:This phone has no speech pack for the language"
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "key:Speech recognition permission was refused"
                             else -> "fail"
                         }
                         latch.countDown()
