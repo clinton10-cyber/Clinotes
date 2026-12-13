@@ -17,17 +17,21 @@ android {
         versionName = "1.0.$runNumber"
     }
 
-    // Optional stable signing so updates install over the previous version.
-    // Provide KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD as GitHub secrets.
-    // Without them the APK is signed with the debug key (still installable).
+    // One fixed key (app/clinotes.keystore) signs every build, so each new APK installs over the old one.
+    // GitHub secrets KEYSTORE_* override it if you ever set them.
     val ksPath = System.getenv("KEYSTORE_PATH")
     signingConfigs {
-        if (ksPath != null && file(ksPath).exists()) {
-            create("clin") {
+        create("clin") {
+            if (ksPath != null && file(ksPath).exists()) {
                 storeFile = file(ksPath)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+            } else {
+                storeFile = file("clinotes.keystore")
+                storePassword = "clinotes123"
+                keyAlias = "clinotes"
+                keyPassword = "clinotes123"
             }
         }
     }
@@ -35,10 +39,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("clin") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("clin")
         }
         debug {
-            signingConfig = signingConfigs.findByName("clin") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("clin")
         }
     }
 
