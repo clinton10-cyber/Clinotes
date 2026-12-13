@@ -144,7 +144,7 @@ class NoteAudio(private val a: MainActivity) {
             val arr = JSONArray(prefs.getString("ai_profiles", "[]") ?: "[]")
             (0 until arr.length()).map { AiProfile.fromStore(arr.getJSONObject(it)) }
         } catch (_: Throwable) { emptyList() }
-        val ok = list.filter { it.enabled && it.usable() && AiClient.supportsAudio(it) }
+        val ok = list.filter { it.enabled && it.provider in Providers.ids && it.usable() && AiClient.supportsAudio(it) }
         if (ok.isEmpty()) return null
         val act = prefs.getString("ai_active", "") ?: ""
         return ok.firstOrNull { it.id == act } ?: ok.first()

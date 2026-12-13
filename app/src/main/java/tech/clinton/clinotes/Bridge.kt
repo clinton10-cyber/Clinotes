@@ -103,7 +103,7 @@ class Bridge(private val a: MainActivity) {
         val out = ArrayList<AiProfile>()
         try {
             val arr = JSONArray(prefs.getString("ai_profiles", "[]") ?: "[]")
-            for (i in 0 until arr.length()) out.add(AiProfile.fromStore(arr.getJSONObject(i)))
+            for (i in 0 until arr.length()) { val q = AiProfile.fromStore(arr.getJSONObject(i)); if (q.provider in Providers.ids) out.add(q) } // drops keys of removed providers (OpenRouter)
         } catch (_: Exception) {}
         return out
     }
