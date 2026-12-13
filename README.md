@@ -7,7 +7,7 @@ An Android app (WebView shell, Kotlin) for turning rough recordings into notes.
 ## What it does
 
 - **Record or type.** The microphone in a note records a voice clip with no network. Clips are saved on the phone and can be played back.
-- **Voice to text when online.** Each clip is converted to text with your API key (Gemini, OpenAI, Groq, OpenRouter or a custom Whisper-style server) and added to the note. If the connection drops it carries on later. With no usable key it falls back to Google's recogniser on Android 13 or newer.
+- **Voice to text when online.** Each clip is converted to text with your API key (Gemini, OpenAI, Groq or a custom Whisper-style server) and added to the note. If the connection drops it carries on later. With no usable key it falls back to Google's recogniser on Android 13 or newer.
 - **Languages.** Nigerian English and Nigerian Pidgin only, or a mix. Voice clips are typed as spoken (Pidgin stays Pidgin), and Make sense keeps each part in its own language.
 - **Make sense (AI).** Pick a mode and tap *Make sense*:
   - **Note** tidies a rough recording into clear notes.
@@ -28,7 +28,6 @@ An Android app (WebView shell, Kotlin) for turning rough recordings into notes.
 | Google Gemini | https://aistudio.google.com/apikey |
 | OpenAI | https://platform.openai.com/api-keys |
 | Groq | https://console.groq.com/keys |
-| OpenRouter | https://openrouter.ai/keys |
 | Anthropic | https://console.anthropic.com/settings/keys |
 
 Keys are stored on the phone by the Android side and are never shown to the web page in full. Anthropic keys can tidy notes but cannot read audio.

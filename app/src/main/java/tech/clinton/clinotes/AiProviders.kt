@@ -67,13 +67,12 @@ class AiProfile(
 }
 
 object Providers {
-    val ids = listOf("anthropic", "openai", "gemini", "openrouter", "groq", "custom")
+    val ids = listOf("anthropic", "openai", "gemini", "groq", "custom")
 
     fun label(id: String): String = when (id) {
         "anthropic" -> "Anthropic"
         "openai" -> "OpenAI"
         "gemini" -> "Google Gemini"
-        "openrouter" -> "OpenRouter"
         "groq" -> "Groq"
         else -> "Custom"
     }
@@ -82,7 +81,6 @@ object Providers {
         "anthropic" -> "claude-sonnet-5-5"
         "openai" -> "gpt-4o-mini"
         "gemini" -> "gemini-2.5-flash"
-        "openrouter" -> "openrouter/auto"
         "groq" -> "llama-3.1-8b-instant"
         else -> ""
     }
@@ -171,18 +169,17 @@ object AiClient {
         return sb.toString().trim().ifEmpty { "(no answer)" }
     }
 
-    // ---- OpenAI-compatible: POST /v1/chat/completions (OpenAI, OpenRouter, custom) ----------
+    // ---- OpenAI-compatible: POST /v1/chat/completions (OpenAI, custom) ----------
     private fun openAiCompat(p: AiProfile, system: String, prompt: String, maxTokens: Int, readMs: Int): String {
         val msgs = JSONArray()
         if (system.isNotBlank()) msgs.put(JSONObject().put("role", "system").put("content", system))
         msgs.put(JSONObject().put("role", "user").put("content", prompt))
         val body = JSONObject().put("model", p.model).put("messages", msgs)
-        // Newer OpenAI models reject max_tokens; OpenRouter and most custom servers still expect it.
+        // Newer OpenAI models reject max_tokens; most custom servers still expect it.
         body.put(if (p.provider == "openai") "max_completion_tokens" else "max_tokens", maxTokens)
 
         val headers = HashMap<String, String>()
         if (p.key.isNotBlank()) headers["Authorization"] = "Bearer " + p.key
-        if (p.provider == "openrouter") headers["X-Title"] = "ClinLauncher"
 
         val txt = post(chatUrl(p), headers, body, readMs, p.key)
         val msg = parse { JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message") }
@@ -201,7 +198,6 @@ object AiClient {
 
     private fun chatUrl(p: AiProfile): String = when (p.provider) {
         "openai" -> "https://api.openai.com/v1/chat/completions"
-        "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
         "groq" -> "https://api.groq.com/openai/v1/chat/completions"
         else -> customUrl(p.baseUrl)
     }
@@ -252,14 +248,13 @@ object AiClient {
 
     // ---- Speech to text: used by voice clips in Notes ---------------------------------------
     /** Providers that can turn audio into text. Anthropic has no audio input. */
-    fun supportsAudio(p: AiProfile): Boolean = p.provider in setOf("gemini", "openai", "groq", "openrouter", "custom")
+    fun supportsAudio(p: AiProfile): Boolean = p.provider in setOf("gemini", "openai", "groq", "custom")
 
     private const val STT_PROMPT = "Transcribe this audio exactly as spoken. The speech is Nigerian English, Nigerian Pidgin, or a mix of both. Type Pidgin as Pidgin in normal Nigerian Pidgin spelling (for example wetin, dey, abeg, no be, wahala, sabi, na) and do not translate it or turn it into standard English. Type English as English. Reply with only the transcript text, no commentary. If there is no speech, reply with nothing."
     private const val WHISPER_HINT = "Nigerian Pidgin and English. Wetin dey happen? I dey come, abeg make you wait small. No be so, na wetin you talk."
 
     fun transcribe(p: AiProfile, wav: ByteArray, readMs: Int): String = when (p.provider) {
         "gemini" -> geminiAudio(p, wav, readMs)
-        "openrouter" -> chatAudio(p, wav, readMs)
         else -> whisper(p, wav, readMs)
     }
 
@@ -280,22 +275,6 @@ object AiClient {
             if (ps != null) for (i in 0 until ps.length()) sb.append(ps.getJSONObject(i).optString("text"))
         }
         return sb.toString().trim()
-    }
-
-    /** OpenRouter: chat completions with an audio part. The chosen model has to accept audio input. */
-    private fun chatAudio(p: AiProfile, wav: ByteArray, readMs: Int): String {
-        val content = JSONArray()
-            .put(JSONObject().put("type", "text").put("text", STT_PROMPT))
-            .put(JSONObject().put("type", "input_audio").put("input_audio", JSONObject()
-                .put("data", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP)).put("format", "wav")))
-        val body = JSONObject().put("model", p.model)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-        val headers = HashMap<String, String>()
-        headers["Authorization"] = "Bearer " + p.key
-        headers["X-Title"] = "ClinLauncher"
-        val txt = post(chatUrl(p), headers, body, readMs, p.key)
-        val msg = parse { JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message") }
-        return msg.optString("content").trim()
     }
 
     /** OpenAI, Groq and custom servers: POST /audio/transcriptions (Whisper). */

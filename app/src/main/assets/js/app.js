@@ -35,7 +35,6 @@
     { id: 'gemini', name: 'Google Gemini', link: 'https://aistudio.google.com/apikey', model: 'gemini-2.5-flash', note: 'Reads voice clips and tidies notes.' },
     { id: 'openai', name: 'OpenAI', link: 'https://platform.openai.com/api-keys', model: 'gpt-4o-mini', note: 'Reads voice clips (Whisper) and tidies notes.' },
     { id: 'groq', name: 'Groq', link: 'https://console.groq.com/keys', model: 'llama-3.1-8b-instant', note: 'Reads voice clips (Whisper) and tidies notes.' },
-    { id: 'openrouter', name: 'OpenRouter', link: 'https://openrouter.ai/keys', model: 'openrouter/auto', note: 'Tidies notes. Voice clips only work if the model you pick accepts audio.' },
     { id: 'anthropic', name: 'Anthropic (Claude)', link: 'https://console.anthropic.com/settings/keys', model: 'claude-sonnet-5-5', note: 'Tidies notes. It cannot turn voice clips into text.' },
     { id: 'custom', name: 'Custom server', link: '', model: '', note: 'Any server that follows the OpenAI format, for example one running on your own computer.' }
   ];
