@@ -54,7 +54,7 @@ class NoteAudio(private val a: MainActivity) {
         if (mic != null) return false
         if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
         stopPlay()
-        val m = HearingMic(range())
+        val m = HearingMic(range(), a)
         if (!m.open()) { m.release(); return false }
         val out = try { RandomAccessFile(file(id), "rw").apply { setLength(0); write(ByteArray(HDR)) } } catch (_: Throwable) { m.release(); return false }
         mic = m; recId = id; stopFlag = false; level = 0

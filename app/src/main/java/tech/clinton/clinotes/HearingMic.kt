@@ -1,7 +1,10 @@
 package tech.clinton.clinotes
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AutomaticGainControl
@@ -20,7 +23,7 @@ import kotlin.math.tanh
  * A bigger range also raises room noise by the same amount. It cannot add detail the
  * microphone never picked up, so very distant speech stays limited by the phone's hardware.
  */
-class HearingMic(level: Int) {
+class HearingMic(level: Int, private val ctx: Context? = null) {
     companion object {
         const val RATE = 16000
         val LABELS = arrayOf("Near", "Room", "Far", "Very far", "Max")
@@ -56,6 +59,12 @@ class HearingMic(level: Int) {
                 max(min * 2, RATE), // bytes, about half a second
             )
             if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return false }
+            // Always record from the phone's own microphone, never an earpiece, wired headset or Bluetooth earbud.
+            try {
+                val am = ctx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val own = am?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+                if (own != null) r.setPreferredDevice(own)
+            } catch (_: Throwable) {}
             if (agcWanted) {
                 try {
                     if (AutomaticGainControl.isAvailable()) agc = AutomaticGainControl.create(r.audioSessionId)?.also { it.setEnabled(true) }
